@@ -19,18 +19,18 @@ const lev = (a, b) => {
 };
 
 const KIND = {
-  staff: { title: "New staff member", sub: "For staff advance (Upad) and salary", url: "restStaff/quick-add", mobileRequired: true, note: "Per-day salary is set by the owner later (Rest - Manage Staff)." },
+  staff: { title: "New staff member", sub: "For staff advance (Upad) and salary", url: "restStaff/quick-add", mobileRequired: true, note: "The same name or mobile cannot be added twice. Per-day salary can be changed later in Rest - Manage Staff.", pay: true },
   pending: { title: "New person (to receive money from)", sub: "For Levana baaki (credit given)", url: "restPending/quick-add", mobileRequired: false, note: "Mobile helps to send payment reminders on WhatsApp." },
 };
 
 const NewPersonDialog = ({ open, kind = "staff", initialName = "", existing = [], onClose, onCreated, color = Q.rest }) => {
   const cfg = KIND[kind];
-  const [f, setF] = useState({ fullname: "", mobileNumber: "" });
+  const [f, setF] = useState({ fullname: "", mobileNumber: "", perDayPay: "" });
   const [conflict, setConflict] = useState(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (open) {
-      setF({ fullname: initialName, mobileNumber: "" });
+      setF({ fullname: initialName, mobileNumber: "", perDayPay: "" });
       setConflict(null);
     }
   }, [open, initialName]);
@@ -57,7 +57,7 @@ const NewPersonDialog = ({ open, kind = "staff", initialName = "", existing = []
     if (busy) return;
     setBusy(true);
     try {
-      const { data } = await axios.post(`${API}/${cfg.url}`, { fullname: f.fullname.trim(), mobileNumber: mobile, force });
+      const { data } = await axios.post(`${API}/${cfg.url}`, { fullname: f.fullname.trim(), mobileNumber: mobile, force, ...(cfg.pay ? { perDayPay: Number(f.perDayPay) || 0 } : {}) });
       toast.success(`"${data.data.fullname}" added`);
       onCreated?.(data.data, {});
       onClose();
@@ -68,7 +68,8 @@ const NewPersonDialog = ({ open, kind = "staff", initialName = "", existing = []
       setBusy(false);
     }
   };
-  const canSave = f.fullname.trim().length >= 2 && !mobileBad;
+  const exact = matches.find((m) => nk(m.fullname) === nk(f.fullname) || (mobile.length === 10 && String(m.mobileNumber || "") === mobile));
+  const canSave = f.fullname.trim().length >= 2 && !mobileBad && !(kind === "staff" && exact);
 
   return (
     <EditorDialog
@@ -93,10 +94,23 @@ const NewPersonDialog = ({ open, kind = "staff", initialName = "", existing = []
           helperText={f.mobileNumber && mobileBad ? "10-digit mobile" : " "}
           fullWidth
         />
+        {cfg.pay && (
+          <TextField
+            label="Per-day salary (₹)"
+            value={f.perDayPay}
+            onChange={(e) => setF((x) => ({ ...x, perDayPay: e.target.value.replace(/[^0-9.]/g, "") }))}
+            inputProps={{ inputMode: "decimal", maxLength: 8 }}
+            helperText="Used in the monthly salary sheet"
+            fullWidth
+          />
+        )}
         {(conflict || matches.length > 0) && (
           <Alert severity="warning" sx={{ "& .MuiAlert-message": { width: "100%" } }}>
             <Typography variant="body2" fontWeight={700} sx={{ mb: 0.5 }}>
-              {conflict?.message || "Already in the list? Pick it instead of adding again:"}
+              {conflict?.message ||
+                (kind === "staff" && exact
+                  ? `"${String(exact.fullname).trim()}" is already in the staff list. Use that one instead of adding again:`
+                  : "Already in the list? Pick it instead of adding again:")}
             </Typography>
             {(conflict?.matches || matches).map((m) => (
               <Stack key={m._id} direction="row" alignItems="center" spacing={1} sx={{ py: 0.25 }}>

@@ -44,6 +44,7 @@ import Room from "../model/room.js";
 import OfficeType from "../model/officeType.js";
 import { applyPosReports } from "./posSync.js";
 import { applyPosDays, PULL_STATE } from "./hotelSenseSync.js";
+import { nameKey } from "../utils/managerOnly.js";
 
 dayjs.extend(customParseFormat);
 const router = Router();
@@ -214,6 +215,15 @@ const applyColl = async (coll, list, replaceIds, by, out) => {
     if (!mine && natKey && KEY_QUERY[coll]) {
       mine = await Model.collection.findOne(KEY_QUERY[coll](obj));
       byKey = !!mine;
+    }
+    if (!mine && coll === "reststaffs") {
+      // one person = one staff record: a cashier PC staff whose name is already in Rad Shiva is not added twice
+      const k = nameKey(obj.fullname);
+      const same = k && (await Model.collection.find({}, { projection: { fullname: 1 } }).toArray()).find((x) => nameKey(x.fullname) === k);
+      if (same) {
+        skip(id, `same staff name already here ("${s(same.fullname)}") - not added twice`);
+        continue;
+      }
     }
     if (!mine) {
       try {
