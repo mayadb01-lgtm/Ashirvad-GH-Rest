@@ -98,6 +98,8 @@ import DataImportDashboard from "../components/import/DataImportDashboard";
 import OwnerMonthlyDashboard from "../components/owner/OwnerMonthlyDashboard";
 import GuestDuesReminders from "../components/owner/GuestDuesReminders";
 import StaffAccessDashboard from "../components/owner/StaffAccessDashboard";
+import BulkScanPage from "./quick/BulkScanPage";
+import DocumentScannerIcon from "@mui/icons-material/DocumentScanner";
 import MyPasswordPage from "../components/owner/MyPasswordPage";
 import KeyIcon from "@mui/icons-material/LockOutlined";
 import LoginLogDashboard from "../components/owner/LoginLogDashboard";
@@ -233,6 +235,7 @@ const FLAT_NAV = [
   { kind: "header", title: "Billing" },
   { segment: "invoices", title: "Invoices (GST / Non-GST)", icon: <ReceiptLongIcon /> },
   { kind: "header", title: "Settings" },
+  { segment: "bulk-scan", title: "Bulk scan (photos / PDF)", icon: <DocumentScannerIcon /> },
   { segment: "staff-access", title: "Staff Access", icon: <AdminPanelSettingsIcon /> },
   { segment: "my-password", title: "My password", icon: <KeyIcon /> },
   { segment: "login-log", title: "Login log", icon: <FingerprintIcon /> },
@@ -486,6 +489,7 @@ const DashboardPage = () => {
     { path: "data-import", element: <DataImportDashboard /> },
     { path: "owner-report", element: <OwnerMonthlyDashboard /> },
     { path: "guest-dues", element: <GuestDuesReminders /> },
+    { path: "bulk-scan", element: <BulkScanPage kinds={["office"]} /> },
     { path: "staff-access", element: <StaffAccessDashboard /> },
     { path: "my-password", element: <MyPasswordPage /> },
     { path: "login-log", element: <LoginLogDashboard /> },

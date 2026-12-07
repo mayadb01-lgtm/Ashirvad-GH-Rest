@@ -9,7 +9,7 @@ import { Alert, Box, Button, Checkbox, Chip, MenuItem, Stack, TextField, Typogra
 import { API, EditorDialog, PickField, Q, apiError, inr, num } from "./shared";
 
 /* ---------- photo -> small JPEG data URL ---------- */
-const shrink = (file, max = 2000, q = 0.82) =>
+export const shrink = (file, max = 2000, q = 0.82) =>
   new Promise((ok, bad) => {
     const img = new Image();
     img.onload = () => {
@@ -239,27 +239,55 @@ const asRow = (section, o, amount) =>
     ? { amount, _id: o._id, expenseName: o.expenseName, categoryName: o.categoryName, isVendor: !!o.isVendor, fullname: "", fullname_id: "" }
     : { ...o, amount };
 
+// lines of a read restaurant sheet, checked against the day's entry (same line = skipped); money only where the entry is empty
+export const restInit = (data, lists, draft) => {
+  const rows = [];
+  REST_SECTIONS.forEach((s) => {
+    const src = s.from === "payable" || s.from === "receivable" ? (data.notes || []).filter((n) => n.kind === s.from) : data[s.from] || [];
+    const opts = lists?.[s.list] || [];
+    src.forEach((x) => {
+      const pick = opts.find((o) => o._id === x.id) || null;
+      const have = draft?.[s.key] || [];
+      const dup = have.some((h) => near(h.amount, x.amount) && (pick ? h._id === pick._id : nk(s.label(h)) === nk(x.text)));
+      rows.push({ section: s.key, text: x.text, amount: x.amount, unsure: x.unsure, pick, dup, use: !!pick && !dup });
+    });
+  });
+  const money = { cash: !num(draft?.cash) && data.cash > 0, pp: !num(draft?.pp) && data.upi > 0, card: !num(draft?.card) && data.card > 0 };
+  const moneyAmt = { cash: num(data.cash), pp: num(data.upi), card: num(data.card) };
+  return { rows, money, moneyAmt };
+};
+// -> { add: { section: [rows] }, money: { cash, pp, card } } for the ticked lines
+export const restBuild = (rows, money, moneyAmt) => {
+  const add = {};
+  rows.filter((r) => r.use && r.pick && !r.dup && num(r.amount) > 0).forEach((r) => (add[r.section] = [...(add[r.section] || []), asRow(r.section, r.pick, num(r.amount))]));
+  const m = {};
+  ["cash", "pp", "card"].forEach((k) => money[k] && num(moneyAmt[k]) > 0 && (m[k] = num(moneyAmt[k])));
+  return { add, money: m };
+};
+// what a person must look at before this sheet can go in without a review
+export const restProblems = (data, init) => {
+  const out = [];
+  const sumOf = (l) => (l || []).reduce((s, x) => s + num(x.amount), 0);
+  if (!data.date) out.push("date not read");
+  if (data.readable === "not_this_sheet") out.push("not a restaurant day sheet");
+  const open = init.rows.filter((r) => !r.dup && !r.pick).length;
+  if (open) out.push(`${open} line${open === 1 ? "" : "s"} not matched to a name`);
+  if (init.rows.some((r) => r.unsure && !r.dup)) out.push("hard-to-read line");
+  if (data.expenseTotal > 0 && !near(data.expenseTotal, sumOf(data.expenses))) out.push("expense total does not match");
+  if (data.total > 0 && !near(data.total, num(data.expenseTotal || sumOf(data.expenses)) + num(data.advanceTotal || sumOf(data.advances)) + num(data.upi) + num(data.cash) + num(data.card))) out.push("day total does not match");
+  return out;
+};
+
 export const RestScanReview = ({ data, date, lists, draft, locked, onApply, goDate }) => {
   const [rows, setRows] = useState([]);
   const [money, setMoney] = useState({});
   const [moneyAmt, setMoneyAmt] = useState({});
   const [sameDay, setSameDay] = useState(false); // staff said: the date was read wrong, the paper is for this day
   useEffect(() => {
-    const out = [];
-    REST_SECTIONS.forEach((s) => {
-      const src = s.from === "payable" || s.from === "receivable" ? (data.notes || []).filter((n) => n.kind === s.from) : data[s.from] || [];
-      const opts = lists?.[s.list] || [];
-      src.forEach((x) => {
-        const pick = opts.find((o) => o._id === x.id) || null;
-        const have = draft?.[s.key] || [];
-        const dup = have.some((h) => near(h.amount, x.amount) && (pick ? h._id === pick._id : nk(s.label(h)) === nk(x.text)));
-        out.push({ section: s.key, text: x.text, amount: x.amount, unsure: x.unsure, pick, dup, use: !!pick && !dup });
-      });
-    });
-    setRows(out);
-    // money: fill from paper only where the entry is still empty
-    setMoney({ cash: !num(draft?.cash) && data.cash > 0, pp: !num(draft?.pp) && data.upi > 0, card: !num(draft?.card) && data.card > 0 });
-    setMoneyAmt({ cash: num(data.cash), pp: num(data.upi), card: num(data.card) });
+    const i = restInit(data, lists, draft);
+    setRows(i.rows);
+    setMoney(i.money);
+    setMoneyAmt(i.moneyAmt);
   }, [data, draft, lists]);
   const set = (i, p) => setRows((x) => x.map((r, j) => (j === i ? { ...r, ...p } : r)));
   const wrongDate = !!data.date && data.date !== date && !sameDay;
@@ -271,11 +299,8 @@ export const RestScanReview = ({ data, date, lists, draft, locked, onApply, goDa
     ["card", "Card", data.card],
   ];
   const apply = () => {
-    const add = {};
-    picked.forEach((r) => (add[r.section] = [...(add[r.section] || []), asRow(r.section, r.pick, r.amount)]));
-    const m = {};
-    paperMoney.forEach(([k]) => money[k] && num(moneyAmt[k]) > 0 && (m[k] = num(moneyAmt[k])));
-    onApply(add, m);
+    const b = restBuild(rows, money, moneyAmt);
+    onApply(b.add, b.money);
   };
   return (
     <Stack spacing={1.5}>
@@ -351,40 +376,58 @@ const timeOf = (t) => {
 export const ghScanLists = (rooms) => (rooms || []).map((r) => ({ id: String(r.roomNumber), name: String(r.roomNumber), cat: `${r.roomType || ""} ${r.roomCost || ""}`.trim() }));
 
 const GH_MODES = ["Cash", "PPS", "PPC", "Card", "UnPaid"];
+// room lines of a read GH sheet, checked against the day's rooms (a filled room is never overwritten unless ticked)
+export const ghInit = (data, rooms, draftRooms) => {
+  const known = new Set((rooms || []).map((r) => String(r.roomNumber)));
+  return (data.rooms || []).map((x) => {
+    const cur = draftRooms?.[`${x.period}|${x.room}`] || null;
+    const has = cur && num(cur.rate) > 0;
+    const same = has && near(cur.rate, x.amount) && (!x.mode || cur.modeOfPayment === x.mode);
+    return { ...x, cur: has ? cur : null, status: !known.has(x.room) ? "unknown" : !has ? "new" : same ? "same" : "different", use: known.has(x.room) && !has };
+  });
+};
+export const ghBuild = (rows) =>
+  rows
+    .filter((r) => r.use && r.status !== "unknown" && r.status !== "same" && num(r.amount) > 0)
+    .map((r) => ({
+      period: r.period,
+      roomNo: r.room,
+      patch: {
+        rate: num(r.amount),
+        ...(r.mode ? { modeOfPayment: r.mode } : {}),
+        ...(r.pax ? { noOfPeople: r.pax } : {}),
+        ...(timeOf(r.inTime) ? { checkInTime: timeOf(r.inTime) } : {}),
+        ...(timeOf(r.outTime) ? { checkOutTime: timeOf(r.outTime) } : {}),
+      },
+    }));
+export const ghProblems = (data, rows) => {
+  const out = [];
+  const h = data.header || {};
+  const sum = (l) => (l || []).reduce((s, x) => s + num(x.amount), 0);
+  if (!data.date) out.push("date not read");
+  if (data.readable === "not_this_sheet") out.push("not a GH day-end sheet");
+  const unknown = rows.filter((r) => r.status === "unknown").length;
+  if (unknown) out.push(`${unknown} room${unknown === 1 ? "" : "s"} not in the room list`);
+  if (rows.some((r) => r.status === "different")) out.push("a room already filled differently");
+  if (rows.some((r) => r.use && !r.mode)) out.push("payment mode missing");
+  if (rows.some((r) => r.unsure)) out.push("hard-to-read line");
+  if (h.totalAmount > 0 && !near(h.totalAmount, sum(data.rooms))) out.push("total does not match the rooms");
+  return out;
+};
+
 export const GhScanReview = ({ data, date, rooms, draftRooms, locked, onApply, goDate }) => {
-  const known = useMemo(() => new Set((rooms || []).map((r) => String(r.roomNumber))), [rooms]);
   const [rows, setRows] = useState([]);
   const [sameDay, setSameDay] = useState(false);
   const setRow = (i, p) => setRows((x) => x.map((y, j) => (j === i ? { ...y, ...p } : y)));
   useEffect(() => {
-    setRows(
-      (data.rooms || []).map((x) => {
-        const cur = draftRooms?.[`${x.period}|${x.room}`] || null;
-        const has = cur && num(cur.rate) > 0;
-        const same = has && near(cur.rate, x.amount) && (!x.mode || cur.modeOfPayment === x.mode);
-        return { ...x, cur: has ? cur : null, status: !known.has(x.room) ? "unknown" : !has ? "new" : same ? "same" : "different", use: known.has(x.room) && !has };
-      })
-    );
-  }, [data, draftRooms, known]);
+    setRows(ghInit(data, rooms, draftRooms));
+  }, [data, draftRooms, rooms]);
   const wrongDate = !!data.date && data.date !== date && !sameDay;
   const h = data.header || {};
   const sum = (l) => (l || []).reduce((s, x) => s + num(x.amount), 0);
   const byMode = (m) => sum((data.rooms || []).filter((x) => x.mode === m));
   const picked = rows.filter((r) => r.use && r.status !== "unknown" && r.status !== "same" && num(r.amount) > 0);
-  const apply = () =>
-    onApply(
-      picked.map((r) => ({
-        period: r.period,
-        roomNo: r.room,
-        patch: {
-          rate: r.amount,
-          ...(r.mode ? { modeOfPayment: r.mode } : {}),
-          ...(r.pax ? { noOfPeople: r.pax } : {}),
-          ...(timeOf(r.inTime) ? { checkInTime: timeOf(r.inTime) } : {}),
-          ...(timeOf(r.outTime) ? { checkOutTime: timeOf(r.outTime) } : {}),
-        },
-      }))
-    );
+  const apply = () => onApply(ghBuild(rows));
   const TONE = { new: Q.ink, same: Q.good, different: Q.bad, unknown: Q.bad };
   const TEXT = { new: "not in entry yet", same: "✓ same in entry", different: "different in entry", unknown: "room not in the room list" };
   return (
