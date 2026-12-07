@@ -63,6 +63,7 @@ import hotelPcPull from "./controller/hotelPcPull.js";
 import bizGraph from "./controller/bizGraph.js";
 import staffInsights from "./controller/staffInsights.js";
 import dashLock from "./controller/dashLock.js";
+import sheetReader from "./controller/sheetReader.js";
 
 // Use routes
 // 🔒 Har API ke liye login zaroori (public list security.js mein)
@@ -85,6 +86,7 @@ app.use("/api/v1/import", dataImport);
 app.use("/api/v1/owner", owner); // read-only owner report
 app.use("/api/v1/guest-register", guestRegister); // govt guest register (alag collection)
 app.use("/api/v1/purchase", purchase); // restaurant purchase bills (alag collection)
+app.use("/api/v1/scan", sheetReader); // 📷 photo of a paper day sheet -> lines for the entry screen (saves nothing)
 app.use("/api/v1/room-charges", roomCharges); // food bill + extra charges (alag collection)
 app.use("/api/v1/invoice", invoice); // GST / Non-GST invoice (alag collection + numbering)
 app.use("/api/v1/stay", stayRouter); // continue stay + checkout (alag collection)

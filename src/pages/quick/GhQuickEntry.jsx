@@ -1343,6 +1343,7 @@ const GhQuickEntry = ({ date, isAdmin, canEdit = false, onPickDate }) => {
         periods={PERIODS}
         summary={summary}
         showTotals={showTotals}
+        rooms={rooms}
         status={status}
         printedBy={me?.name}
       />

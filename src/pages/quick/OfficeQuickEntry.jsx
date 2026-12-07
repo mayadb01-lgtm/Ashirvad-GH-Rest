@@ -113,12 +113,26 @@ const OfficeQuickEntry = ({ date, isAdmin, canEdit = true }) => {
   /* ----- 🧾 Purchase bills: paid (Cash / PP / PPS / PPC) → Money out mein line; Payable → vendor ledger ----- */
   const [bills, setBills] = useState([]);
   const [importOpen, setImportOpen] = useState(false);
-  const addImported = (list) =>
-    setDraft((d) => ({
-      ...d,
-      officeIn: [...d.officeIn, ...list.filter((x) => x.side === "officeIn").map((x) => x.row)],
-      officeOut: [...d.officeOut, ...list.filter((x) => x.side === "officeOut").map((x) => x.row)],
-    }));
+  // no double entry: a row already on the screen (same side, item, name, amount, mode) is skipped
+  const sameRow = (a, b) =>
+    String(a._id || "") === String(b._id || "") &&
+    String(a.fullname || "").trim().toLowerCase() === String(b.fullname || "").trim().toLowerCase() &&
+    Math.abs(num(a.amount) - num(b.amount)) < 1 &&
+    (a.modeOfPayment || "") === (b.modeOfPayment || "");
+  const addImported = (list) => {
+    let skipped = 0;
+    setDraft((d) => {
+      const add = (side) => {
+        const out = [...d[side]];
+        list
+          .filter((x) => x.side === side)
+          .forEach((x) => (out.some((y) => sameRow(y, x.row)) ? skipped++ : out.push(x.row)));
+        return out;
+      };
+      return { ...d, officeIn: add("officeIn"), officeOut: add("officeOut") };
+    });
+    setTimeout(() => skipped && toast(`${skipped} row${skipped === 1 ? " was" : "s were"} already on the screen - not added again`, { icon: "ℹ️" }), 0);
+  };
   const loadBills = useCallback(
     () =>
       axios

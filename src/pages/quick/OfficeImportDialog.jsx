@@ -10,6 +10,7 @@ import { Alert, Box, Button, Chip, Stack, Table, TableBody, TableCell, TableCont
 import DownloadIcon from "@mui/icons-material/Download";
 import UploadFileIcon from "@mui/icons-material/UploadFile";
 import { API, EditorDialog, Q, apiError, inr, num } from "./shared";
+import { OfficeScanReview, ScanSheetDialog, officeScanLists } from "./ScanSheet";
 
 dayjs.extend(customParseFormat);
 export const OFFICE_MODES = ["Cash", "Card", "PP", "PPS", "PPC", "UnPaid"];
@@ -31,6 +32,7 @@ const OfficeImportDialog = ({ open, onClose, date, lists, isAdmin, onAddToday, o
   const [rows, setRows] = useState([]); // { rowNo, date, side, item, fullname, amount, mode, remark, errors }
   const [fileName, setFileName] = useState("");
   const [busy, setBusy] = useState(false);
+  const [scanOpen, setScanOpen] = useState(false); // 📷 photo of a notebook page
   useEffect(() => {
     if (open) {
       setRows([]);
@@ -211,6 +213,9 @@ const OfficeImportDialog = ({ open, onClose, date, lists, isAdmin, onAddToday, o
             Choose Excel / CSV
             <input hidden type="file" accept=".xlsx,.xls,.csv" onChange={readFile} />
           </Button>
+          <Button variant="outlined" onClick={() => setScanOpen(true)} sx={{ mt: 1, ml: 1, fontWeight: 800, color: Q.office, borderColor: Q.office }}>
+            📷 Scan notebook page
+          </Button>
           {fileName && (
             <Typography variant="caption" color={Q.muted} sx={{ ml: 1 }}>
               {fileName}
@@ -256,6 +261,29 @@ const OfficeImportDialog = ({ open, onClose, date, lists, isAdmin, onAddToday, o
           </>
         )}
       </Stack>
+      <ScanSheetDialog
+        open={scanOpen}
+        onClose={() => setScanOpen(false)}
+        kind="office"
+        title="Scan Office Book notebook"
+        subtitle="One photo per two pages. Lines are checked here, then imported like a file."
+        color={Q.office}
+        lists={officeScanLists(lists)}
+      >
+        {(data) => (
+          <OfficeScanReview
+            data={data}
+            lists={lists}
+            date={date}
+            isAdmin={isAdmin}
+            onUse={(list) => {
+              setRows(list.map((r, i) => ({ ...r, rowNo: i + 1 })));
+              setFileName("Scanned notebook page");
+              setScanOpen(false);
+            }}
+          />
+        )}
+      </ScanSheetDialog>
     </EditorDialog>
   );
 };
