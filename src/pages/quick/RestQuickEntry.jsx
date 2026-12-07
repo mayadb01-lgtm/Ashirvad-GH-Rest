@@ -31,6 +31,7 @@ import NewVendorDialog, { NO_ADD_HINT, useCanAddVendor } from "./NewVendorDialog
 import NewPersonDialog from "./NewPersonDialog";
 import { useMe, useRecentSubmitted } from "../../utils/staffMe";
 import RestPrintSlip from "./RestPrintSlip";
+import { RestScanReview, ScanSheetDialog, restScanLists } from "./ScanSheet";
 
 const LOCK_MSG = "Already submitted. Only the owner can change it.";
 const EMPTY = { cash: 0, card: 0, pp: 0, computer: 0, upad: [], pending: [], pendingUsers: [], expenses: [] };
@@ -82,6 +83,7 @@ const RestQuickEntry = ({ date, canEdit = true }) => {
   const [draft, setDraft, clearDraft] = useDraft(`qe-rest-${date}`, EMPTY);
   const [editor, setEditor] = useState(null); // { section, index, row }
   const [confirm, setConfirm] = useState(false);
+  const [scanOpen, setScanOpen] = useState(false); // 📷 paper day sheet -> lines
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const seededFor = useRef("");
@@ -189,6 +191,17 @@ const RestQuickEntry = ({ date, canEdit = true }) => {
   }, [draft, posDay]);
 
   const set = (k, v) => setDraft((d) => ({ ...d, [k]: v }));
+  // lines read from the paper day sheet (already checked against the entry: no line twice)
+  const addScanned = (add, money) => {
+    setDraft((d) => {
+      const next = { ...d, ...money };
+      Object.entries(add).forEach(([section, rows]) => (next[section] = [...(d[section] || []), ...rows]));
+      return next;
+    });
+    const n = Object.values(add).reduce((t, l) => t + l.length, 0);
+    toast.success(`${n} line${n === 1 ? "" : "s"} added from the paper - check and press ${server.doc ? "Update" : "Submit"}`, { duration: 6000 });
+    setScanOpen(false);
+  };
 
   /* ----- editor ----- */
   // Submit ke baad badalna: sirf owner ya jise Super Admin ne "Edit" diya
@@ -486,6 +499,9 @@ const RestQuickEntry = ({ date, canEdit = true }) => {
       <Grid container spacing={2}>
         <Grid size={{ xs: 12, md: 7 }}>
           <Stack spacing={2}>
+            <Button variant="outlined" onClick={() => setScanOpen(true)} disabled={!lists} sx={{ fontWeight: 800, color: Q.rest, borderColor: Q.rest, justifyContent: "flex-start" }}>
+              📷 Scan paper day sheet (fills this entry)
+            </Button>
             <PurchaseBillsSection
               date={date}
               book="rest"
@@ -944,6 +960,9 @@ const RestQuickEntry = ({ date, canEdit = true }) => {
         }}
       />
 
+      <ScanSheetDialog open={scanOpen} onClose={() => setScanOpen(false)} kind="rest" title="📷 Scan restaurant day sheet" subtitle={`Restaurant · ${date}`} color={Q.rest} lists={restScanLists(lists)}>
+        {(data) => <RestScanReview data={data} date={date} lists={lists} draft={draft} locked={editLocked} onApply={addScanned} />}
+      </ScanSheetDialog>
       <ConfirmDialog
         open={confirm}
         color={Q.rest}

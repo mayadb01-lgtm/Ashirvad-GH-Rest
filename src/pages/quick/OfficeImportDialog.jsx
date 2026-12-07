@@ -28,7 +28,7 @@ const toDate = (v, fallback) => {
 const norm = (h) => String(h || "").toLowerCase().replace(/[^a-z]/g, "");
 const low = (v) => String(v ?? "").trim().toLowerCase();
 
-const OfficeImportDialog = ({ open, onClose, date, lists, isAdmin, onAddToday, onSavedOther }) => {
+const OfficeImportDialog = ({ open, startScan, onClose, date, lists, isAdmin, onAddToday, onSavedOther }) => {
   const [rows, setRows] = useState([]); // { rowNo, date, side, item, fullname, amount, mode, remark, errors }
   const [fileName, setFileName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -37,8 +37,9 @@ const OfficeImportDialog = ({ open, onClose, date, lists, isAdmin, onAddToday, o
     if (open) {
       setRows([]);
       setFileName("");
+      setScanOpen(!!startScan); // "📷 Scan notebook page" button: go straight to the camera step
     }
-  }, [open]);
+  }, [open, startScan]);
 
   /* ----- sample file ----- */
   const sampleRows = () => {

@@ -56,6 +56,7 @@ import {
 } from "./shared";
 import { chargeModeText, chargeParts, fillSplit, mainMode, splitLabel, splitProblem } from "../../utils/payParts";
 import GhPrintSheet from "./GhPrintSheet";
+import { GhScanReview, ScanSheetDialog, ghScanLists } from "./ScanSheet";
 
 const PERIODS = [
   { key: "day", label: "Day", idLabel: "Day" },
@@ -576,6 +577,7 @@ const GhQuickEntry = ({ date, isAdmin, canEdit = false, onPickDate }) => {
   const [status, setStatus] = useState(null);
   const [printA4, setPrintA4] = useState(false); // GH day report on A4
   const closeA4 = useCallback(() => setPrintA4(false), []);
+  const [scanOpen, setScanOpen] = useState(false); // paper day-end sheet scan
   const [unpaid, setUnpaid] = useState([]);
   const [charges, setCharges] = useState([]);
   const [chargesPaidToday, setChargesPaidToday] = useState([]); // food / extra bill jo aaj wasool hue (kisi bhi din ke)
@@ -1363,6 +1365,11 @@ const GhQuickEntry = ({ date, isAdmin, canEdit = false, onPickDate }) => {
         <Button size="small" variant="outlined" onClick={() => setPrintA4(true)} sx={{ fontWeight: 800, color: Q.gh, borderColor: Q.gh }}>
           🖨 Print A4
         </Button>
+        {!locked && (
+          <Button size="small" variant="outlined" onClick={() => setScanOpen(true)} sx={{ fontWeight: 800, color: Q.gh, borderColor: Q.gh }}>
+            📷 Scan paper day-end sheet
+          </Button>
+        )}
         <Box sx={{ flex: 1 }} />
         <Button
           size="small"
@@ -2056,6 +2063,37 @@ const GhQuickEntry = ({ date, isAdmin, canEdit = false, onPickDate }) => {
         )}
       </EditorDialog>
 
+      <ScanSheetDialog
+        open={scanOpen}
+        onClose={() => setScanOpen(false)}
+        kind="gh"
+        title="Scan GH day-end sheet"
+        subtitle={`Fills room rates and payment modes for ${date}. Guest names and mobiles still need to be added.`}
+        color={Q.gh}
+        lists={{ rooms: ghScanLists(rooms) }}
+      >
+        {(data) => (
+          <GhScanReview
+            data={data}
+            date={date}
+            rooms={rooms}
+            draftRooms={draft.rooms}
+            locked={locked}
+            onApply={(list) => {
+              setDraft((d) => {
+                const next = { ...d.rooms };
+                list.forEach(({ period: p, roomNo, patch }) => {
+                  const k = keyOf(p, roomNo);
+                  next[k] = { ...(next[k] || {}), ...patch };
+                });
+                return { ...d, rooms: next };
+              });
+              setScanOpen(false);
+              toast.success(`${list.length} room ${list.length === 1 ? "line" : "lines"} filled from the paper. Add guest names and mobiles, then Submit.`, { duration: 6000 });
+            }}
+          />
+        )}
+      </ScanSheetDialog>
       <ConfirmDialog
         open={confirm}
         color={Q.gh}

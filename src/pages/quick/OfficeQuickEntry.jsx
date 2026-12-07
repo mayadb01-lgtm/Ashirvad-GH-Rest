@@ -335,12 +335,15 @@ const OfficeQuickEntry = ({ date, isAdmin, canEdit = true }) => {
         {editLocked && <StatusPill tone="lock">🔒 Submitted — only the owner can change it</StatusPill>}
       </Stack>
 
-      <Stack direction="row" justifyContent="flex-end" sx={{ mb: 1 }}>
+      <Stack direction="row" justifyContent="flex-end" spacing={1} sx={{ mb: 1 }}>
+        <Button size="small" variant="outlined" onClick={() => setImportOpen("scan")} sx={{ fontWeight: 700, color: Q.office, borderColor: Q.office }}>
+          📷 Scan notebook page
+        </Button>
         <Button size="small" variant="outlined" startIcon={<UploadFileIcon />} onClick={() => setImportOpen(true)} sx={{ fontWeight: 700, color: Q.office, borderColor: Q.office }}>
           Import Excel / CSV
         </Button>
       </Stack>
-      <OfficeImportDialog open={importOpen} onClose={() => setImportOpen(false)} date={date} lists={lists} isAdmin={isAdmin} onAddToday={addImported} />
+      <OfficeImportDialog open={!!importOpen} startScan={importOpen === "scan"} onClose={() => setImportOpen(false)} date={date} lists={lists} isAdmin={isAdmin} onAddToday={addImported} />
       <Box sx={{ mb: 2 }}>
         <PurchaseBillsSection
           date={date}
