@@ -10,9 +10,12 @@ import { API, EditorDialog, Q, Section, StatusPill, apiError, inr, num } from ".
 const PurchaseBillsSection = ({ date, book = "rest", modes, color = Q.rest, subtitle, vendors, expenses, bills, onSaved, onDeleted, deleteNote }) => {
   const [billOpen, setBillOpen] = useState(false);
   const [billView, setBillView] = useState(null); // { bill, photos: [url] }
-  const saved = (bill, v) => {
+  const [billEdit, setBillEdit] = useState(null); // saved bill being changed
+  // old = the bill before a change: the parent swaps its Expenses / Payables / Money out line
+  const saved = (bill, v, old) => {
     setBillOpen(false);
-    onSaved?.(bill, v);
+    setBillEdit(null);
+    onSaved?.(bill, v, old || null);
   };
   const viewBill = async (bill) => {
     setBillView({ bill, photos: [] });
@@ -73,6 +76,7 @@ const PurchaseBillsSection = ({ date, book = "rest", modes, color = Q.rest, subt
           </ButtonBase>
         ))}
       </Section>
+      <PurchaseBillDialog open={!!billEdit} bill={billEdit} onClose={() => setBillEdit(null)} date={date} vendors={vendors} expenses={expenses} modes={modes} book={book} color={color} onSaved={saved} />
       <PurchaseBillDialog open={billOpen} onClose={() => setBillOpen(false)} date={date} vendors={vendors} expenses={expenses} modes={modes} book={book} color={color} onSaved={saved} />
       <EditorDialog
         open={!!billView}
@@ -80,9 +84,22 @@ const PurchaseBillsSection = ({ date, book = "rest", modes, color = Q.rest, subt
         subtitle={billView ? `${billView.bill.mode} · ${billView.bill.billDate || date}` : ""}
         title={billView ? `${billView.bill.vendor?.name || billView.bill.vendor?.expenseName} · ${inr(billView.bill.amount)}` : ""}
         actions={
-          <Button fullWidth color="error" variant="outlined" onClick={() => deleteBill(billView.bill)}>
-            Remove bill
-          </Button>
+          <Stack direction="row" spacing={1} sx={{ width: "100%" }}>
+            <Button
+              fullWidth
+              variant="contained"
+              onClick={() => {
+                setBillEdit(billView.bill);
+                setBillView(null);
+              }}
+              sx={{ bgcolor: color, fontWeight: 800, "&:hover": { bgcolor: color } }}
+            >
+              ✏️ Change bill
+            </Button>
+            <Button fullWidth color="error" variant="outlined" onClick={() => deleteBill(billView.bill)}>
+              Remove bill
+            </Button>
+          </Stack>
         }
       >
         {billView && (

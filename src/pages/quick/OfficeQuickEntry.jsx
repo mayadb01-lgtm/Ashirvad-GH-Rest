@@ -186,8 +186,17 @@ const OfficeQuickEntry = ({ date, isAdmin, canEdit = true }) => {
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bills, server, date, setDraft]);
-  const billSaved = (bill) => {
-    if (bill.mode !== "Payable") setDraft((d) => ({ ...d, officeOut: [...d.officeOut, billRow(bill)] }));
+  const billSaved = (bill, _v, old) => {
+    setDraft((d) => {
+      const rows = [...d.officeOut];
+      // changed bill: its old Money out line goes, the new one comes in
+      if (old && old.mode !== "Payable") {
+        const i = findBillRow(rows, old);
+        if (i >= 0) rows.splice(i, 1);
+      }
+      if (bill.mode !== "Payable") rows.push(billRow(bill));
+      return { ...d, officeOut: rows };
+    });
     loadBills();
     toast.success(
       bill.mode === "Payable"

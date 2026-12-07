@@ -142,7 +142,7 @@ const EMPTY = { vendor: null, billNo: "", billDate: "", amount: 0, mode: "Cash",
 
 // infoOnly: owner enters an OLD bill for information only — its date is the bill date, and it is never added to
 // Expenses / Payables / vendor ledger / totals / Manager rates (server enforces this too).
-const PurchaseBillDialog = ({ open, onClose, date: dateProp, vendors = [], expenses = [], onSaved, modes = ["Cash", "Payable"], book: bookProp = "rest", color = Q.rest, infoOnly = false }) => {
+const PurchaseBillDialog = ({ open, onClose, bill: editBill = null, date: dateProp, vendors = [], expenses = [], onSaved, modes = ["Cash", "Payable"], book: bookProp = "rest", color = Q.rest, infoOnly = false }) => {
   const [infoBook, setInfoBook] = useState("rest");
   const [tab, setTab] = useState("scan");
   const [f, setF] = useState(EMPTY);
@@ -235,13 +235,20 @@ const PurchaseBillDialog = ({ open, onClose, date: dateProp, vendors = [], expen
   };
   useEffect(() => {
     if (open) {
-      setTab("scan");
-      setF(EMPTY);
+      setTab(editBill ? "manual" : "scan");
+      setF(editBill ? fromSaved(editBill) : EMPTY);
       setPhotos([]);
       setAiInfo(null);
       setOcr({ busy: false, progress: 0, msg: "" });
     }
   }, [open]);
+  // ✏️ a saved bill opened again for a change: its vendor, items and amounts in the form
+  function fromSaved(b) {
+    const v = b.vendor || {};
+    const vendor = options.find((o) => v._id && o._id === v._id) || { _id: v._id || "", fullname: v.name || v.expenseName, expenseName: v.expenseName || v.name, categoryName: v.categoryName, isVendor: !!v.isVendor, label: v.name || v.expenseName };
+    const items = (b.items || []).map((it) => ({ key: it.key || "", name: it.name || "", qty: it.qty || 0, unit: it.unit || "kg", rate: it.rate || 0, amount: it.amount || 0 }));
+    return { ...EMPTY, vendor, billNo: b.billNo || "", billDate: b.billDate || "", mode: b.mode || "Cash", note: b.note || "", items: items.length ? items : [{ ...NEW_ITEM, amount: num(b.amount) }], extra: num(b.extra), ocrText: b.ocrText || "" };
+  }
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
   // Items: Qty × Rate = Total (Total badlo to Rate apne aap)
   const setItem = (i, k, v) =>
@@ -385,9 +392,10 @@ const PurchaseBillDialog = ({ open, onClose, date: dateProp, vendors = [], expen
     if (!infoOnly && f.mode === "Payable" && !f.vendor.isVendor) return toast.error("For Payable, choose a listed vendor");
     setBusy(true);
     try {
-      const rowKey = `pb-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+      const rowKey = editBill ? editBill.rowKey || "" : `pb-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
       const v = f.vendor;
-      const { data } = await axios.post(`${API}/purchase`, {
+      const send = editBill ? (body) => axios.put(`${API}/purchase/${editBill._id}`, body) : (body) => axios.post(`${API}/purchase`, body);
+      const { data } = await send({
         date,
         billDate: f.billDate,
         billNo: f.billNo,
@@ -399,7 +407,7 @@ const PurchaseBillDialog = ({ open, onClose, date: dateProp, vendors = [], expen
         items: f.items.map((it) => ({ key: it.key || "", name: it.name.trim(), qty: num(it.qty), unit: it.unit, rate: num(it.rate), amount: num(it.amount) })),
         extra: f.items.length ? num(f.extra) : 0,
         note: f.note,
-        source: photos.length && f.ocrText ? "scan" : "manual",
+        source: editBill ? editBill.source || "manual" : photos.length && f.ocrText ? "scan" : "manual",
         ocrText: f.ocrText,
         rowKey: infoOnly ? "" : rowKey,
       });
@@ -412,7 +420,7 @@ const PurchaseBillDialog = ({ open, onClose, date: dateProp, vendors = [], expen
           toast.error(`Photo not saved: ${apiError(e)}`);
         }
       }
-      onSaved?.(bill, v);
+      onSaved?.(bill, v, editBill);
     } catch (e) {
       toast.error(apiError(e));
     } finally {
@@ -425,10 +433,10 @@ const PurchaseBillDialog = ({ open, onClose, date: dateProp, vendors = [], expen
       open={open}
       onClose={onClose}
       subtitle={infoOnly ? "For information only — never added to Expenses, Payables, vendor ledger or any total" : `${book === "office" ? "Office Book" : "Restaurant"} · ${date}`}
-      title={infoOnly ? "🗂 Old bill (info only)" : "🧾 Purchase bill"}
+      title={editBill ? "✏️ Change purchase bill" : infoOnly ? "🗂 Old bill (info only)" : "🧾 Purchase bill"}
       actions={
         <Button fullWidth variant="contained" disabled={busy || ocr.busy || !valid} onClick={save} sx={{ bgcolor: color, py: 1.3, fontWeight: 800, "&:hover": { bgcolor: color } }}>
-          {busy ? "Saving…" : infoOnly ? `Save old bill${grand ? ` · ${inr(grand)}` : ""} (info only)` : `Save bill${grand ? ` · ${inr(grand)}` : ""} → ${f.mode === "Payable" ? (book === "office" ? "Vendor ledger" : "Payables") : book === "office" ? "Office Out" : "Expenses"}`}
+          {busy ? "Saving…" : editBill ? `Save changes${grand ? ` · ${inr(grand)}` : ""}` : infoOnly ? `Save old bill${grand ? ` · ${inr(grand)}` : ""} (info only)` : `Save bill${grand ? ` · ${inr(grand)}` : ""} → ${f.mode === "Payable" ? (book === "office" ? "Vendor ledger" : "Payables") : book === "office" ? "Office Out" : "Expenses"}`}
         </Button>
       }
     >

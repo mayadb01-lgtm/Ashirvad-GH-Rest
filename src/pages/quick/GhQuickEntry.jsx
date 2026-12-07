@@ -56,7 +56,7 @@ import {
 } from "./shared";
 import { chargeModeText, chargeParts, fillSplit, mainMode, splitLabel, splitProblem } from "../../utils/payParts";
 import GhPrintSheet from "./GhPrintSheet";
-import { GhScanReview, ScanSheetDialog, ghScanLists } from "./ScanSheet";
+import { GhScanReview, ScanSheetDialog, ghScanLists, hasCarry } from "./ScanSheet";
 
 const PERIODS = [
   { key: "day", label: "Day", idLabel: "Day" },
@@ -577,7 +577,7 @@ const GhQuickEntry = ({ date, isAdmin, canEdit = false, onPickDate }) => {
   const [status, setStatus] = useState(null);
   const [printA4, setPrintA4] = useState(false); // GH day report on A4
   const closeA4 = useCallback(() => setPrintA4(false), []);
-  const [scanOpen, setScanOpen] = useState(false); // paper day-end sheet scan
+  const [scanOpen, setScanOpen] = useState(() => hasCarry("gh", date)); // paper day-end sheet scan
   const [unpaid, setUnpaid] = useState([]);
   const [charges, setCharges] = useState([]);
   const [chargesPaidToday, setChargesPaidToday] = useState([]); // food / extra bill jo aaj wasool hue (kisi bhi din ke)
@@ -2067,13 +2067,16 @@ const GhQuickEntry = ({ date, isAdmin, canEdit = false, onPickDate }) => {
         open={scanOpen}
         onClose={() => setScanOpen(false)}
         kind="gh"
+        date={date}
+        onGoDate={onPickDate}
         title="Scan GH day-end sheet"
         subtitle={`Fills room rates and payment modes for ${date}. Guest names and mobiles still need to be added.`}
         color={Q.gh}
         lists={{ rooms: ghScanLists(rooms) }}
       >
-        {(data) => (
+        {(data, x) => (
           <GhScanReview
+            goDate={x.goDate}
             data={data}
             date={date}
             rooms={rooms}

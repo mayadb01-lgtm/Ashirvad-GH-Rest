@@ -31,7 +31,7 @@ import NewVendorDialog, { NO_ADD_HINT, useCanAddVendor } from "./NewVendorDialog
 import NewPersonDialog from "./NewPersonDialog";
 import { useMe, useRecentSubmitted } from "../../utils/staffMe";
 import RestPrintSlip from "./RestPrintSlip";
-import { RestScanReview, ScanSheetDialog, restScanLists } from "./ScanSheet";
+import { RestScanReview, ScanSheetDialog, hasCarry, restScanLists } from "./ScanSheet";
 
 const LOCK_MSG = "Already submitted. Only the owner can change it.";
 const EMPTY = { cash: 0, card: 0, pp: 0, computer: 0, upad: [], pending: [], pendingUsers: [], expenses: [] };
@@ -65,7 +65,7 @@ const RowList = ({ rows, onEdit, empty, locked, render }) => (
   </Stack>
 );
 
-const RestQuickEntry = ({ date, canEdit = true }) => {
+const RestQuickEntry = ({ date, canEdit = true, onPickDate }) => {
   const me = useMe();
   // Rad Shiva: staff keep seeing the day's totals and still type the computer amount (as before). The hotel PC POS
   // hides them from staff only because its own server fills the POS total; use !!me?.isOwnerAdmin here to do the same.
@@ -83,7 +83,7 @@ const RestQuickEntry = ({ date, canEdit = true }) => {
   const [draft, setDraft, clearDraft] = useDraft(`qe-rest-${date}`, EMPTY);
   const [editor, setEditor] = useState(null); // { section, index, row }
   const [confirm, setConfirm] = useState(false);
-  const [scanOpen, setScanOpen] = useState(false); // 📷 paper day sheet -> lines
+  const [scanOpen, setScanOpen] = useState(() => hasCarry("rest", date)); // 📷 paper day sheet -> lines (opens by itself when a sheet was brought to this day)
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const seededFor = useRef("");
@@ -960,8 +960,8 @@ const RestQuickEntry = ({ date, canEdit = true }) => {
         }}
       />
 
-      <ScanSheetDialog open={scanOpen} onClose={() => setScanOpen(false)} kind="rest" title="📷 Scan restaurant day sheet" subtitle={`Restaurant · ${date}`} color={Q.rest} lists={restScanLists(lists)}>
-        {(data) => <RestScanReview data={data} date={date} lists={lists} draft={draft} locked={editLocked} onApply={addScanned} />}
+      <ScanSheetDialog open={scanOpen} onClose={() => setScanOpen(false)} kind="rest" date={date} onGoDate={onPickDate} title="📷 Scan restaurant day sheet" subtitle={`Restaurant · ${date}`} color={Q.rest} lists={restScanLists(lists)}>
+        {(data, x) => <RestScanReview data={data} date={date} lists={lists} draft={draft} locked={editLocked} onApply={addScanned} goDate={x.goDate} />}
       </ScanSheetDialog>
       <ConfirmDialog
         open={confirm}

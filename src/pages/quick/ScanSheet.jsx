@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import toast from "react-hot-toast";
-import { Alert, Box, Button, Checkbox, Chip, Stack, Typography } from "@mui/material";
+import { Alert, Box, Button, Checkbox, Chip, MenuItem, Stack, TextField, Typography } from "@mui/material";
 import { API, EditorDialog, PickField, Q, apiError, inr, num } from "./shared";
 
 /* ---------- photo -> small JPEG data URL ---------- */
@@ -43,8 +43,12 @@ export const CheckLine = ({ label, paper, other, otherLabel = "lines" }) => {
   );
 };
 
+/* a read sheet taken to the paper's own day: the entry screen of that day opens with it (no second AI read) */
+let carry = null;
+export const hasCarry = (kind, date) => !!carry && carry.kind === kind && carry.date === date;
+
 /* ---------- step 1: photos + AI read (same for every sheet) ---------- */
-export const ScanSheetDialog = ({ open, onClose, kind, title, subtitle, color = Q.ink, lists, children }) => {
+export const ScanSheetDialog = ({ open, onClose, kind, date, onGoDate, title, subtitle, color = Q.ink, lists, children }) => {
   const [photos, setPhotos] = useState([]);
   const [busy, setBusy] = useState("");
   const [data, setData] = useState(null);
@@ -52,11 +56,18 @@ export const ScanSheetDialog = ({ open, onClose, kind, title, subtitle, color = 
   useEffect(() => {
     if (open) {
       setPhotos([]);
-      setData(null);
+      setData(hasCarry(kind, date) ? carry.data : null);
+      carry = null;
       setErr("");
       setBusy("");
     }
-  }, [open]);
+  }, [open, kind, date]);
+  const goDate = onGoDate
+    ? (d) => {
+        carry = { kind, date: d, data };
+        onGoDate(d);
+      }
+    : null;
   const add = async (e) => {
     const files = Array.from(e.target.files || []).slice(0, 4 - photos.length);
     e.target.value = "";
@@ -136,7 +147,7 @@ export const ScanSheetDialog = ({ open, onClose, kind, title, subtitle, color = 
                 </ul>
               </Alert>
             )}
-            {children(data)}
+            {children(data, { goDate })}
             <Stack direction="row" spacing={1}>
               <Button size="small" disabled={!!busy} onClick={() => read(true)}>
                 {busy ? "Reading…" : "Read again (best AI)"}
@@ -152,17 +163,49 @@ export const ScanSheetDialog = ({ open, onClose, kind, title, subtitle, color = 
   );
 };
 
-/* one line to check: tick, picked item, amount, status */
+/* the paper's date is not the screen's date: open the paper's day, or say the date was read wrong */
+export const DateCheck = ({ paper, date, goDate, onSame }) => (
+  <Alert severity="error">
+    <Typography variant="body2" sx={{ mb: 1 }}>
+      The paper date was read as <b>{paper}</b>, but this screen is <b>{date}</b>. Nothing is added to a different day.
+    </Typography>
+    <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+      {goDate && (
+        <Button size="small" variant="contained" color="error" onClick={() => goDate(paper)} sx={{ fontWeight: 800 }}>
+          Open {paper} with this sheet
+        </Button>
+      )}
+      <Button size="small" variant="outlined" color="error" onClick={onSame} sx={{ fontWeight: 800 }}>
+        Paper is for {date} (date read wrong)
+      </Button>
+    </Stack>
+  </Alert>
+);
+
+/* small amount box for a line read from the paper */
+const AmountBox = ({ value, onChange, disabled, width = 110 }) => (
+  <TextField
+    size="small"
+    type="number"
+    value={value === 0 || value ? value : ""}
+    disabled={disabled}
+    onChange={(e) => onChange(e.target.value === "" ? "" : num(e.target.value))}
+    inputProps={{ min: 0, inputMode: "decimal", style: { textAlign: "right", fontWeight: 800 } }}
+    sx={{ width }}
+  />
+);
+
+/* one line to check: tick, picked item, amount (can be changed), status */
 const LineRow = ({ r, options, getLabel, groupBy, onChange, locked }) => (
   <Box sx={{ py: 1, borderTop: `1px solid ${Q.line}`, opacity: r.dup ? 0.55 : 1 }}>
     <Stack direction="row" spacing={1} alignItems="center">
-      <Checkbox size="small" checked={r.use && !r.dup && !locked} disabled={r.dup || locked || !r.pick} onChange={(e) => onChange({ use: e.target.checked })} />
+      <Checkbox size="small" checked={r.use && !r.dup && !locked} disabled={r.dup || locked || !r.pick || !(num(r.amount) > 0)} onChange={(e) => onChange({ use: e.target.checked })} />
       <Box sx={{ flex: 1, minWidth: 0 }}>
         <Typography variant="body2" color={Q.muted} noWrap>
           Paper: “{r.text}” {r.unsure && <Chip size="small" color="warning" label="check" sx={{ height: 18 }} />}
         </Typography>
       </Box>
-      <Typography fontWeight={800}>{inr(r.amount)}</Typography>
+      {locked || r.dup ? <Typography fontWeight={800}>{inr(r.amount)}</Typography> : <AmountBox value={r.amount} onChange={(v) => onChange({ amount: v, use: !!r.pick && num(v) > 0 })} />}
     </Stack>
     {r.dup ? (
       <Typography variant="caption" color={Q.good} sx={{ pl: 5 }}>
@@ -196,9 +239,11 @@ const asRow = (section, o, amount) =>
     ? { amount, _id: o._id, expenseName: o.expenseName, categoryName: o.categoryName, isVendor: !!o.isVendor, fullname: "", fullname_id: "" }
     : { ...o, amount };
 
-export const RestScanReview = ({ data, date, lists, draft, locked, onApply }) => {
+export const RestScanReview = ({ data, date, lists, draft, locked, onApply, goDate }) => {
   const [rows, setRows] = useState([]);
   const [money, setMoney] = useState({});
+  const [moneyAmt, setMoneyAmt] = useState({});
+  const [sameDay, setSameDay] = useState(false); // staff said: the date was read wrong, the paper is for this day
   useEffect(() => {
     const out = [];
     REST_SECTIONS.forEach((s) => {
@@ -214,10 +259,11 @@ export const RestScanReview = ({ data, date, lists, draft, locked, onApply }) =>
     setRows(out);
     // money: fill from paper only where the entry is still empty
     setMoney({ cash: !num(draft?.cash) && data.cash > 0, pp: !num(draft?.pp) && data.upi > 0, card: !num(draft?.card) && data.card > 0 });
+    setMoneyAmt({ cash: num(data.cash), pp: num(data.upi), card: num(data.card) });
   }, [data, draft, lists]);
   const set = (i, p) => setRows((x) => x.map((r, j) => (j === i ? { ...r, ...p } : r)));
-  const wrongDate = data.date && data.date !== date;
-  const picked = rows.filter((r) => r.use && r.pick && !r.dup);
+  const wrongDate = !!data.date && data.date !== date && !sameDay;
+  const picked = rows.filter((r) => r.use && r.pick && !r.dup && num(r.amount) > 0);
   const sumOf = (list) => list.reduce((s, x) => s + num(x.amount), 0);
   const paperMoney = [
     ["cash", "Cash", data.cash],
@@ -228,17 +274,13 @@ export const RestScanReview = ({ data, date, lists, draft, locked, onApply }) =>
     const add = {};
     picked.forEach((r) => (add[r.section] = [...(add[r.section] || []), asRow(r.section, r.pick, r.amount)]));
     const m = {};
-    paperMoney.forEach(([k, , v]) => money[k] && (m[k] = v));
+    paperMoney.forEach(([k]) => money[k] && num(moneyAmt[k]) > 0 && (m[k] = num(moneyAmt[k])));
     onApply(add, m);
   };
   return (
     <Stack spacing={1.5}>
       {!data.date && <Alert severity="warning">The date on the paper could not be read. Make sure this sheet is for {date}.</Alert>}
-      {wrongDate && (
-        <Alert severity="error">
-          The paper is for {data.date}, but this screen is {date}. Open {data.date} first - nothing is added to a different day.
-        </Alert>
-      )}
+      {wrongDate && <DateCheck paper={data.date} date={date} goDate={goDate} onSame={() => setSameDay(true)} />}
       {locked && <Alert severity="info">This day is already submitted. The paper is only compared with the entry below - nothing is changed.</Alert>}
       <Box sx={{ border: `1px solid ${Q.line}`, borderRadius: 2, p: 1.25, bgcolor: "#fff" }}>
         <Typography fontWeight={800} sx={{ mb: 0.5 }}>
@@ -268,14 +310,23 @@ export const RestScanReview = ({ data, date, lists, draft, locked, onApply }) =>
         {paperMoney.map(([k, label, v]) => {
           const cur = num(draft?.[k]);
           if (!v && !cur) return null;
+          const val = num(moneyAmt[k]);
           return (
-            <Stack key={k} direction="row" alignItems="center" spacing={1}>
-              <Checkbox size="small" checked={!!money[k] && !locked && !wrongDate} disabled={locked || wrongDate || !v || near(cur, v)} onChange={(e) => setMoney((m) => ({ ...m, [k]: e.target.checked }))} />
+            <Stack key={k} direction="row" alignItems="center" spacing={1} sx={{ py: 0.25 }}>
+              <Checkbox size="small" checked={!!money[k] && !locked && !wrongDate} disabled={locked || wrongDate || !(val > 0) || near(cur, val)} onChange={(e) => setMoney((m) => ({ ...m, [k]: e.target.checked }))} />
               <Typography variant="body2" sx={{ flex: 1 }}>
-                {label}: paper {inr(v)}
+                {label}
+                {!near(val, v) ? ` (paper ${inr(v)})` : ""}
               </Typography>
-              <Typography variant="body2" fontWeight={700} sx={{ color: near(cur, v) ? Q.good : cur ? Q.bad : Q.muted }}>
-                {near(cur, v) ? "✓ same in entry" : cur ? `entry ${inr(cur)}` : "entry empty"}
+              {locked || wrongDate ? (
+                <Typography variant="body2" fontWeight={800}>
+                  {inr(v)}
+                </Typography>
+              ) : (
+                <AmountBox value={moneyAmt[k]} onChange={(x) => (setMoneyAmt((m) => ({ ...m, [k]: x })), setMoney((m) => ({ ...m, [k]: num(x) > 0 && !near(cur, x) })))} />
+              )}
+              <Typography variant="body2" fontWeight={700} sx={{ color: near(cur, val) ? Q.good : cur ? Q.bad : Q.muted, minWidth: 92, textAlign: "right" }}>
+                {near(cur, val) ? "✓ same in entry" : cur ? `entry ${inr(cur)}` : "entry empty"}
               </Typography>
             </Stack>
           );
@@ -299,9 +350,12 @@ const timeOf = (t) => {
 };
 export const ghScanLists = (rooms) => (rooms || []).map((r) => ({ id: String(r.roomNumber), name: String(r.roomNumber), cat: `${r.roomType || ""} ${r.roomCost || ""}`.trim() }));
 
-export const GhScanReview = ({ data, date, rooms, draftRooms, locked, onApply }) => {
+const GH_MODES = ["Cash", "PPS", "PPC", "Card", "UnPaid"];
+export const GhScanReview = ({ data, date, rooms, draftRooms, locked, onApply, goDate }) => {
   const known = useMemo(() => new Set((rooms || []).map((r) => String(r.roomNumber))), [rooms]);
   const [rows, setRows] = useState([]);
+  const [sameDay, setSameDay] = useState(false);
+  const setRow = (i, p) => setRows((x) => x.map((y, j) => (j === i ? { ...y, ...p } : y)));
   useEffect(() => {
     setRows(
       (data.rooms || []).map((x) => {
@@ -312,11 +366,11 @@ export const GhScanReview = ({ data, date, rooms, draftRooms, locked, onApply })
       })
     );
   }, [data, draftRooms, known]);
-  const wrongDate = data.date && data.date !== date;
+  const wrongDate = !!data.date && data.date !== date && !sameDay;
   const h = data.header || {};
   const sum = (l) => (l || []).reduce((s, x) => s + num(x.amount), 0);
   const byMode = (m) => sum((data.rooms || []).filter((x) => x.mode === m));
-  const picked = rows.filter((r) => r.use && r.status !== "unknown" && r.status !== "same");
+  const picked = rows.filter((r) => r.use && r.status !== "unknown" && r.status !== "same" && num(r.amount) > 0);
   const apply = () =>
     onApply(
       picked.map((r) => ({
@@ -336,7 +390,7 @@ export const GhScanReview = ({ data, date, rooms, draftRooms, locked, onApply })
   return (
     <Stack spacing={1.5}>
       {!data.date && <Alert severity="warning">The date on the paper could not be read. Make sure this sheet is for {date}.</Alert>}
-      {wrongDate && <Alert severity="error">The paper is for {data.date}, but this screen is {date}. Open {data.date} first.</Alert>}
+      {wrongDate && <DateCheck paper={data.date} date={date} goDate={goDate} onSame={() => setSameDay(true)} />}
       {locked && <Alert severity="info">This day is already submitted. The paper is only compared - nothing is changed.</Alert>}
       <Box sx={{ border: `1px solid ${Q.line}`, borderRadius: 2, p: 1.25, bgcolor: "#fff" }}>
         <Typography fontWeight={800} sx={{ mb: 0.5 }}>
@@ -372,7 +426,21 @@ export const GhScanReview = ({ data, date, rooms, draftRooms, locked, onApply })
                 {r.status === "different" && r.cur ? `: ${inr(r.cur.rate)} ${r.cur.modeOfPayment || ""} (tick to use the paper)` : ""}
               </Typography>
             </Box>
-            <Typography fontWeight={800}>{inr(r.amount)}</Typography>
+            {locked || wrongDate || r.status === "same" || r.status === "unknown" ? (
+              <Typography fontWeight={800}>{inr(r.amount)}</Typography>
+            ) : (
+              <Stack spacing={0.5} alignItems="flex-end">
+                <AmountBox value={r.amount} width={100} onChange={(v) => setRow(i, { amount: v, use: num(v) > 0 })} />
+                <TextField select size="small" value={GH_MODES.includes(r.mode) ? r.mode : ""} onChange={(e) => setRow(i, { mode: e.target.value })} sx={{ width: 100 }} SelectProps={{ displayEmpty: true }}>
+                  <MenuItem value="">Mode?</MenuItem>
+                  {GH_MODES.map((m) => (
+                    <MenuItem key={m} value={m}>
+                      {m === "UnPaid" ? "Unpaid" : m}
+                    </MenuItem>
+                  ))}
+                </TextField>
+              </Stack>
+            )}
           </Stack>
         ))}
       </Box>
@@ -519,7 +587,7 @@ export const OfficeScanReview = ({ data, lists, date, isAdmin, onUse }) => {
                   Paper: “{r.fullname}”
                 </Typography>
               </Box>
-              <Typography fontWeight={800}>{inr(r.amount)}</Typography>
+              <AmountBox value={r.amount} width={100} onChange={(v) => set(i, { amount: v })} />
             </Stack>
             {r.use && (
               <Box sx={{ pl: 5, pt: 0.5 }}>
