@@ -98,7 +98,7 @@ const Home = () => {
   const owner = isAdminAuthenticated
     ? [
         { to: "/dashboard", title: "Today's summary & reports", sub: "Money, rooms, dues — all businesses", color: INK, icon: <DashboardIcon /> },
-        { to: "/dashboard/bulk-scan", title: "Bulk scan", sub: "Many Office Book pages or a PDF into their days", color: "#0369A1", icon: <DocumentScannerIcon /> },
+        { to: "/dashboard/bulk-scan", title: "Bulk scan", sub: "Many Office, Restaurant or GH sheet photos or a PDF into their days", color: "#0369A1", icon: <DocumentScannerIcon /> },
         { to: "/dashboard/staff-access", title: "Staff access", sub: "Who can enter what, how many days, which reports", color: "#7C3AED", icon: <AdminPanelSettingsIcon /> },
         { to: "/dashboard/login-log", title: "Login log", sub: "Who logged in, when, from which device", color: "#B91C1C", icon: <FingerprintIcon /> },
         { to: "/dashboard/invoices", title: "Invoices", sub: "GST / Non-GST bills", color: "#0369A1", icon: <ReceiptLongIcon /> },

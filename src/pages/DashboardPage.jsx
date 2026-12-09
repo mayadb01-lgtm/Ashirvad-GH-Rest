@@ -489,7 +489,7 @@ const DashboardPage = () => {
     { path: "data-import", element: <DataImportDashboard /> },
     { path: "owner-report", element: <OwnerMonthlyDashboard /> },
     { path: "guest-dues", element: <GuestDuesReminders /> },
-    { path: "bulk-scan", element: <BulkScanPage kinds={["office"]} /> },
+    { path: "bulk-scan", element: <BulkScanPage kinds={["office", "rest", "gh"]} restOnDevice /> },
     { path: "staff-access", element: <StaffAccessDashboard /> },
     { path: "my-password", element: <MyPasswordPage /> },
     { path: "login-log", element: <LoginLogDashboard /> },

@@ -118,8 +118,18 @@ const loadLists = async (kind) => {
 };
 const scanLists = (kind, lists) => (kind === "rest" ? restScanLists(lists) : kind === "gh" ? { rooms: ghScanLists(lists.rooms) } : officeScanLists(lists));
 
-/* ---------- the day as it is now: submitted entry (compare only) or the shared draft ---------- */
+/* ---------- the day as it is now: submitted entry (compare only) or the draft ---------- */
+// restLocal: the Restaurant screen keeps its draft on this device only (Rad Shiva) -> read / write that one
+let restLocal = false;
+const localKey = (date) => `qe-rest-${date}`;
 const getDraft = async (kind, date) => {
+  if (kind === "rest" && restLocal) {
+    try {
+      return { ...EMPTY.rest, ...(JSON.parse(localStorage.getItem(localKey(date)) || "null") || {}) };
+    } catch {
+      return { ...EMPTY.rest };
+    }
+  }
   const { data } = await axios.get(`${API}/quick/draft/${kind}/${date}`).catch(() => ({ data: {} }));
   return { ...EMPTY[kind], ...(data?.data?.draft || {}) };
 };
@@ -145,6 +155,7 @@ const dayState = async (kind, date) => {
 };
 const putDraft = async (kind, date, change) => {
   const cur = await getDraft(kind, date);
+  if (kind === "rest" && restLocal) return localStorage.setItem(localKey(date), JSON.stringify(change(cur)));
   await axios.put(`${API}/quick/draft/${kind}/${date}`, { draft: change(cur), at: Date.now() });
 };
 
@@ -167,7 +178,7 @@ const writeRest = async (date, add, money) => {
     });
     return next;
   });
-  return `${added} line${added === 1 ? "" : "s"}${Object.keys(money).length ? " + money" : ""} put in ${date}${skipped ? ` (${skipped} already there)` : ""}`;
+  return `${added} line${added === 1 ? "" : "s"}${Object.keys(money).length ? " + money" : ""} put in ${date}${skipped ? ` (${skipped} already there)` : ""}${restLocal ? " on this device - open Restaurant for that day here and Submit" : " - open that day and Submit"}`;
 };
 const writeGh = async (date, list) => {
   const st = await dayState("gh", date);
@@ -223,7 +234,8 @@ const officeProblems = (data, rows) => {
 };
 const officeReady = (rows) => rows.filter((r) => r.item && !r.unsure && !officeRowErrors(r, todayStr(), true).length);
 
-const BulkScanPage = ({ kinds = ["rest", "gh"] }) => {
+const BulkScanPage = ({ kinds = ["rest", "gh"], restOnDevice = false }) => {
+  restLocal = restOnDevice;
   const [kind, setKind] = useState(kinds[0]);
   const [lists, setLists] = useState(null);
   const [items, setItems] = useState([]); // { id, name, img, state: waiting|reading|read|error|done, data, err, date, day, msg }
@@ -390,6 +402,12 @@ const BulkScanPage = ({ kinds = ["rest", "gh"] }) => {
         </ToggleButtonGroup>
       )}
 
+      {kind === "rest" && restOnDevice && (
+        <Alert severity="info" sx={{ mb: 2 }}>
+          Restaurant pages go into this device's Restaurant draft of each day. Open Restaurant for that day on this same device, check, and press Submit. Do not
+          also enter the same day on the hotel PC.
+        </Alert>
+      )}
       <Box sx={{ border: `1px solid ${Q.line}`, borderRadius: 3, p: 2, bgcolor: "#fff", mb: 2 }}>
         <Typography fontWeight={800} sx={{ mb: 1 }}>
           1. Add pages: {KIND[kind].label}
